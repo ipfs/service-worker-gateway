@@ -3,7 +3,6 @@ import fsp from 'node:fs/promises'
 import { IPNSEntry } from '@helia/ipns'
 import { CarReader } from '@ipld/car'
 import all from 'it-all'
-import toBuffer from 'it-to-buffer'
 import { createKuboRPCClient } from 'kubo-rpc-client'
 import { CID } from 'multiformats/cid'
 import * as tar from 'tar'
@@ -581,10 +580,10 @@ test.describe('download form', () => {
 
     const files: Record<string, Uint8Array> = {}
 
-    await tar.extract({
+    await tar.list({
       file: await download.path(),
-      onReadEntry: async (entry) => {
-        files[entry.path] = toBuffer(await entry.collect())
+      onEntry: async (entry) => {
+        files[entry.path] = await entry.bytes()
       }
     })
 
