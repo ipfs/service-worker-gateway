@@ -122,7 +122,6 @@
     "ipfsd-ctl": "^17.0.0",
     "it-all": "^3.0.7",
     "it-drain": "^3.0.10",
-    "it-to-buffer": "^5.0.0",
     "kubo": "^0.43.0",
     "kubo-rpc-client": "^7.1.0",
     "patch-package": "^8.0.0",
