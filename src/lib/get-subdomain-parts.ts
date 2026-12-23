@@ -32,8 +32,8 @@ export function getSubdomainParts (urlString: string): UrlParts {
 
   // DNS label inspection happens from from right to left
   // to work fine with edge cases like docs.ipfs.tech.ipns.foo.localhost
-  for (let i = labels.length - 1; i >= 0; i--) {
-    if (labels[i].startsWith('ipfs') || labels[i].startsWith('ipns')) {
+  for (let i = labels.length - 1; i > 0; i--) {
+    if (labels[i] === 'ipfs' || labels[i] === 'ipns') {
       protocol = labels[i]
       id = labels.slice(0, i).join('.')
       parentDomain = labels.slice(i + 1).join('.')
