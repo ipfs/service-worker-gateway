@@ -30,7 +30,7 @@ browser ─▶ *.ipfs|ipns.inbrowser.link
      (background, once a minute per isolate: bb:status present and fresh,
       bb:index usable?)
             ▲
-   KV namespace (BADBITS) ◀── Badbits Sync workflow, every 5 min + daily full
+   KV namespace (BADBITS) ◀── badbits sync (CronJob), every 5 min + daily full
 ```
 
 - **Anchors** follow the legacy double-hash rules of the
@@ -78,8 +78,14 @@ browser ─▶ *.ipfs|ipns.inbrowser.link
   background read fails, the stale copy stays in use and the failure is
   reported as `badbits_lookup_error`.
 
-  GitHub runs scheduled workflows best-effort, so a delayed run adds to this.
   Rainbow's nopfs polled the list about every minute.
+- **Where the sync runs.** A Kubernetes CronJob that the IPNI team runs
+  (`badbits-sync` in ipni/infra), from a copy of
+  `.github/scripts/badbits-sync.ts` and the `sync.ts` and `shards.ts` it uses.
+  After changing any of the three, update that copy too, or the job keeps
+  writing the old format. The *Badbits Sync* workflow runs the same script by
+  hand. It has no schedule: GitHub started scheduled runs hours apart, and the
+  Worker calls the store stale after 2 hours.
 - **Fails open, loudly.** If KV errors, the request is served. An unreachable
   denylist store must not take every subdomain down. Every such case is
   reported as `badbits_lookup_error`; see [Monitoring](#monitoring).
@@ -115,9 +121,9 @@ The Worker could serve these same shards to the service worker.
    deploy workflows still refuse to deploy until the sync has populated it and
    run within the last 24 hours.
 2. **Create the GitHub environment `badbits`** (Settings → Environments). Give
-   it **no required reviewers and no wait timer**, because the sync runs every 5
-   minutes and a review gate would hold every run. Limit deployment branches to
-   `main`. It needs:
+   it **no required reviewers and no wait timer**: the workflow is the fallback
+   when the CronJob is down, and a review gate would hold it up. Limit deployment
+   branches to `main`. It needs:
    - secret `CF_ACCOUNT_ID`
    - secret `CF_BADBITS_TOKEN`: API token with *Account › Workers KV Storage › Edit*
    - variable `BADBITS_KV_ID`: the namespace id
@@ -130,8 +136,8 @@ The Worker could serve these same shards to the service worker.
 4. **Run the Badbits Sync workflow** manually once, to confirm the environment
    works. The namespace is already populated, so expect `list unchanged … status
    refreshed`, or a handful of shards written if the list moved. On an empty
-   namespace, a first run writes all 4,096 shards. After that the schedule takes
-   over.
+   namespace, a first run writes all 4,096 shards. After that the CronJob keeps
+   it current.
 5. **Enable Analytics Engine** on the account (dashboard → Workers → Analytics
    Engine). The `METRICS` binding needs it: without it, `wrangler deploy` fails
    with error 10089. *(Already enabled on this account.)*
@@ -187,8 +193,8 @@ read. A Cloudflare health check on that path (managed in
 [ipni/terraform-deployments](https://github.com/ipni/terraform-deployments))
 alerts when the sync stops.
 
-The sync workflow itself fails, which notifies whoever GitHub notifies for
-this repo, in these cases:
+A sync run fails in the cases below. The CronJob's failures alert the IPNI team
+after three in a row; a workflow run notifies whoever started it.
 - the download fails
 - the list is below 450,000 entries, or shrank more than 10%
 - a KV write fails
@@ -200,9 +206,12 @@ keeps failing until the new format is handled.
 ## Operations
 
 - **Force a sync** past the size guards (for example after a deliberate list
-  shrink): run *Badbits Sync* with `force` checked.
-- **Rewrite every shard:** run *Badbits Sync* with `full` checked. This also
-  runs daily at 03:17 UTC and heals any shard changed outside the sync.
+  shrink): run the *Badbits Sync* workflow with `force` checked.
+- **Rewrite every shard:** run the *Badbits Sync* workflow with `full` checked.
+  The CronJob also does this daily at 03:00 UTC, which heals any shard changed
+  outside the sync.
+- **The CronJob is down:** run the *Badbits Sync* workflow by hand, at least
+  every 2 hours, until it is back.
 - **See the list state:** read KV key `bb:status` (ETag, entry count,
   unenforced count, last change, last successful sync). `bb:meta` holds the
   per-shard digests.
